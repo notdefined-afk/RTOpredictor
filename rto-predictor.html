@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RTO Predictor — Shadowfax AI Labs</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f6f8fa;--surface:#fff;--border:#e2e8f0;--border-light:#f1f5f9;
+  --text1:#0f172a;--text2:#64748b;--text3:#94a3b8;
+  --red:#ef4444;--red-bg:#fef2f2;--red-bd:#fecaca;
+  --amber:#f59e0b;--amber-bg:#fffbeb;--amber-bd:#fde68a;
+  --green:#10b981;--green-bg:#ecfdf5;--green-bd:#a7f3d0;
+  --blue:#3b82f6;--blue-bg:#eff6ff;--blue-bd:#bfdbfe;
+  --accent:#635bff;
+}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text1);font-size:13px;line-height:1.5;min-height:100vh}
+
+/* ── Topbar ── */
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 24px;height:50px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
+.logo{font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
+.logo-dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.topbar-right{display:flex;align-items:center;gap:8px}
+.badge{font-size:11px;font-weight:500;padding:2px 8px;border-radius:20px}
+.badge-purple{background:#ede9fe;color:var(--accent)}
+.badge-green{background:var(--green-bg);color:#065f46}
+
+/* ── Main layout ── */
+.main{max-width:1200px;margin:0 auto;padding:20px 24px}
+
+/* ── Page header ── */
+.page-header{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+.page-title{font-size:18px;font-weight:600;letter-spacing:-.3px}
+.page-sub{font-size:12px;color:var(--text2);margin-top:2px}
+
+/* ── Stats row ── */
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px 16px}
+.stat-label{font-size:11px;color:var(--text3);font-weight:600;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
+.stat-value{font-size:24px;font-weight:600;letter-spacing:-1px;font-family:'DM Mono',monospace;line-height:1}
+.stat-value.red{color:var(--red)}.stat-value.amber{color:var(--amber)}.stat-value.green{color:var(--green)}
+.stat-sub{font-size:11px;color:var(--text3);margin-top:3px}
+
+/* ── Insight bar ── */
+.insight-bar{background:var(--blue-bg);border:1px solid var(--blue-bd);border-radius:8px;padding:12px 16px;display:flex;gap:10px;margin-bottom:16px}
+.insight-icon{width:18px;height:18px;background:var(--blue);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
+.insight-icon svg{width:10px;height:10px}
+.insight-inner{flex:1}
+.insight-label{font-size:10px;font-weight:600;color:#1e40af;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px}
+.insight-bullets{display:flex;flex-direction:column;gap:3px}
+.insight-bullet{display:flex;align-items:center;gap:7px;font-size:12px;color:#1e3a5f;line-height:1.4}
+
+/* ── Table card ── */
+.table-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.table-toolbar{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.table-title{font-size:13px;font-weight:600;white-space:nowrap}
+.toolbar-right{display:flex;align-items:center;gap:8px}
+.filter-tabs{display:flex;gap:3px;background:var(--bg);padding:2px;border-radius:6px}
+.ftab{padding:4px 10px;border-radius:5px;font-size:11px;font-weight:500;cursor:pointer;border:none;background:none;color:var(--text2);transition:all .12s;font-family:inherit;white-space:nowrap}
+.ftab.active{background:var(--surface);color:var(--text1);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.run-btn{background:var(--accent);color:#fff;border:none;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;font-family:inherit;white-space:nowrap;transition:background .15s}
+.run-btn:hover{background:#5249e3}
+.run-btn:disabled{opacity:.55;cursor:not-allowed}
+
+/* ── Table ── */
+table{width:100%;border-collapse:collapse}
+thead th{padding:8px 10px;text-align:left;font-size:10px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.4px;background:#fafbfc;border-bottom:1px solid var(--border);white-space:nowrap}
+tbody tr{border-bottom:1px solid var(--border-light);transition:background .1s;cursor:pointer}
+tbody tr:last-child{border-bottom:none}
+tbody tr:hover{background:#fafbfc}
+td{padding:9px 10px;vertical-align:middle}
+
+.mono{font-family:'DM Mono',monospace;font-size:11px;color:var(--text2)}
+.merchant-name{font-size:12px;font-weight:500}
+.merchant-cat{font-size:10px;color:var(--text3);margin-top:1px}
+.pin-val{font-family:'DM Mono',monospace;font-size:11px;font-weight:600}
+.pin-val.high{color:var(--red)}.pin-val.medium{color:#d97706}.pin-val.low{color:var(--text3)}
+.pin-zone{font-size:10px;color:var(--text3);margin-top:1px}
+.hist{font-size:11px;color:var(--text2)}
+.rto-cnt{color:var(--red);font-weight:600}
+.score-wrap{display:flex;align-items:center;gap:7px}
+.score-num{font-family:'DM Mono',monospace;font-size:12px;font-weight:600;width:24px}
+.score-bar{width:56px;height:4px;background:var(--border);border-radius:2px;overflow:hidden;flex-shrink:0}
+.score-fill{height:100%;border-radius:2px}
+.risk-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:20px;font-size:10px;font-weight:600;white-space:nowrap}
+.risk-badge.high{background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd)}
+.risk-badge.medium{background:var(--amber-bg);color:#92400e;border:1px solid var(--amber-bd)}
+.risk-badge.low{background:var(--green-bg);color:#065f46;border:1px solid var(--green-bd)}
+.rdot{width:4px;height:4px;border-radius:50%;background:currentColor}
+.chips{display:flex;flex-wrap:wrap;gap:3px}
+.chip{font-size:10px;background:var(--bg);border:1px solid var(--border);border-radius:3px;padding:1px 5px;color:var(--text2);white-space:nowrap}
+.action-pill{display:inline-block;padding:3px 8px;border-radius:5px;font-size:11px;font-weight:500;white-space:nowrap}
+.action-pill.attempt{background:var(--green-bg);color:#065f46}
+.action-pill.call{background:var(--amber-bg);color:#92400e}
+.action-pill.nudge{background:var(--red-bg);color:#991b1b}
+.why-btn{background:none;border:1px solid var(--border);border-radius:5px;padding:3px 8px;font-size:10px;font-weight:500;color:var(--text2);cursor:pointer;transition:all .12s;font-family:inherit}
+.why-btn:hover{background:var(--bg);color:var(--text1)}
+.why-btn.active{background:var(--text1);color:#fff;border-color:var(--text1)}
+
+/* ── AI expand panel ── */
+.ai-panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px;margin-top:12px;display:none}
+.ai-panel.visible{display:block}
+.ai-panel-header{font-size:10px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.ai-panel-header::after{content:'';flex:1;height:1px;background:var(--border)}
+.ai-panel-text{font-size:13px;color:var(--text1);line-height:1.7}
+
+/* ── Spinner ── */
+.spinner{width:12px;height:12px;border:2px solid var(--blue-bd);border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite;display:inline-block;vertical-align:middle;margin-right:5px}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo"><span class="logo-dot"></span>Shadowfax AI Labs</div>
+  <div class="topbar-right">
+    <span class="badge badge-purple">RTO Predictor</span>
+    <span class="badge badge-green">Live Demo</span>
+  </div>
+</div>
+
+<div class="main">
+
+  <div class="page-header">
+    <div>
+      <div class="page-title">RTO Risk Queue</div>
+      <div class="page-sub">AI-scored return-to-origin risk · Today's dispatch · Hub: Bengaluru Central</div>
+    </div>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-label">Total Orders</div>
+      <div class="stat-value">12</div>
+      <div class="stat-sub">Today's batch</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">High Risk</div>
+      <div class="stat-value red">4</div>
+      <div class="stat-sub">Need intervention</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">COD Exposure</div>
+      <div class="stat-value amber">₹8,240</div>
+      <div class="stat-sub">High-risk orders</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Est. Savings</div>
+      <div class="stat-value green">₹5,768</div>
+      <div class="stat-sub">If intervened today</div>
+    </div>
+  </div>
+
+  <div class="insight-bar" id="insightBar">
+    <div class="insight-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+    </div>
+    <div class="insight-inner">
+      <div class="insight-label">AI Insight · Today's Patterns</div>
+      <div class="insight-bullets" id="insightBullets">
+        <div class="insight-bullet"><span class="spinner"></span><span style="color:#1e40af;font-size:12px">Analysing patterns...</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div class="table-toolbar">
+      <div class="table-title">Order Risk Queue</div>
+      <div class="toolbar-right">
+        <div class="filter-tabs">
+          <button class="ftab active" onclick="filterOrders('all',this)">All 12</button>
+          <button class="ftab" onclick="filterOrders('high',this)">🔴 High 4</button>
+          <button class="ftab" onclick="filterOrders('medium',this)">🟡 Med 3</button>
+          <button class="ftab" onclick="filterOrders('low',this)">🟢 Low 5</button>
+        </div>
+        <button class="run-btn" id="runBtn" onclick="runBatchAnalysis()">Run AI Analysis</button>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:100px">Order ID</th>
+          <th style="width:130px">Merchant</th>
+          <th style="width:70px">Value</th>
+          <th style="width:90px">Pincode</th>
+          <th style="width:110px">Customer</th>
+          <th style="width:90px">Score</th>
+          <th style="width:70px">Risk</th>
+          <th>Key Drivers</th>
+          <th style="width:110px">Action</th>
+          <th style="width:50px"></th>
+        </tr>
+      </thead>
+      <tbody id="orderTable"></tbody>
+    </table>
+  </div>
+
+  <div class="ai-panel" id="aiPanel">
+    <div class="ai-panel-header">AI Analysis</div>
+    <div class="ai-panel-text" id="aiPanelText"></div>
+  </div>
+
+</div>
+
+<script>
+const orders=[
+  {id:"SFX-104821",merchant:"Bewakoof",cat:"Apparel",value:899,cod:true,pin:"110053",pinRisk:"high",rto:3,succ:2,score:88,risk:"high",drivers:["3 prior RTOs","High-RTO pincode","COD","Weak address"],action:"nudge"},
+  {id:"SFX-104822",merchant:"Mamaearth",cat:"Beauty",value:649,cod:true,pin:"560068",pinRisk:"high",rto:2,succ:4,score:74,risk:"high",drivers:["2 prior RTOs","COD","High-RTO pincode"],action:"nudge"},
+  {id:"SFX-104823",merchant:"Noise",cat:"Electronics",value:3299,cod:false,pin:"400001",pinRisk:"low",rto:0,succ:7,score:12,risk:"low",drivers:["Prepaid","Clean history","Good address"],action:"attempt"},
+  {id:"SFX-104824",merchant:"Lenskart",cat:"Eyewear",value:1899,cod:true,pin:"302001",pinRisk:"medium",rto:1,succ:3,score:56,risk:"medium",drivers:["1 prior RTO","COD","Medium-risk pincode"],action:"call"},
+  {id:"SFX-104825",merchant:"boAt",cat:"Electronics",value:1299,cod:false,pin:"600001",pinRisk:"low",rto:0,succ:12,score:8,risk:"low",drivers:["Prepaid","Loyal customer","Clean pincode"],action:"attempt"},
+  {id:"SFX-104826",merchant:"Myntra",cat:"Fashion",value:2100,cod:true,pin:"110053",pinRisk:"high",rto:4,succ:1,score:93,risk:"high",drivers:["4 prior RTOs","High-RTO pincode","COD","Incomplete address"],action:"nudge"},
+  {id:"SFX-104827",merchant:"Nykaa",cat:"Beauty",value:549,cod:true,pin:"500001",pinRisk:"medium",rto:0,succ:5,score:28,risk:"low",drivers:["No prior RTOs","Good address"],action:"attempt"},
+  {id:"SFX-104828",merchant:"Puma",cat:"Footwear",value:3499,cod:true,pin:"700001",pinRisk:"medium",rto:1,succ:2,score:61,risk:"medium",drivers:["High value + COD","1 prior RTO"],action:"call"},
+  {id:"SFX-104829",merchant:"Wow Skin",cat:"Health",value:799,cod:false,pin:"380001",pinRisk:"low",rto:0,succ:9,score:11,risk:"low",drivers:["Prepaid","Repeat buyer"],action:"attempt"},
+  {id:"SFX-104830",merchant:"Bombay Shaving",cat:"Grooming",value:1199,cod:true,pin:"110053",pinRisk:"high",rto:2,succ:1,score:81,risk:"high",drivers:["110053 cluster","2 prior RTOs","COD"],action:"nudge"},
+  {id:"SFX-104831",merchant:"Fastrack",cat:"Accessories",value:1599,cod:true,pin:"226001",pinRisk:"medium",rto:0,succ:4,score:38,risk:"medium",drivers:["COD on medium pincode","New customer"],action:"call"},
+  {id:"SFX-104832",merchant:"Plum",cat:"Beauty",value:449,cod:false,pin:"411001",pinRisk:"low",rto:0,succ:6,score:9,risk:"low",drivers:["Prepaid","Loyal buyer"],action:"attempt"},
+];
+const aL={nudge:"Nudge to Prepaid",call:"Call to Confirm",attempt:"Attempt Delivery"};
+let expanded=null;
+
+function renderTable(f){
+  const tb=document.getElementById("orderTable");
+  const filtered=f==="all"?orders:orders.filter(o=>o.risk===f);
+  tb.innerHTML=filtered.map(o=>{
+    const sc=o.score>=70?"#ef4444":o.score>=40?"#f59e0b":"#10b981";
+    return`<tr>
+      <td><span class="mono">${o.id}</span></td>
+      <td><div class="merchant-name">${o.merchant}</div><div class="merchant-cat">${o.cat} · <span style="font-weight:500;color:${o.cod?'#d97706':'#10b981'}">${o.cod?"COD":"Prepaid"}</span></div></td>
+      <td><span class="mono">₹${o.value.toLocaleString()}</span></td>
+      <td><div class="pin-val ${o.pinRisk}">${o.pin}</div><div class="pin-zone">${o.pinRisk} risk</div></td>
+      <td><div class="hist"><span class="rto-cnt">${o.rto} RTO${o.rto!==1?"s":""}</span> · ${o.succ} ok</div></td>
+      <td><div class="score-wrap"><span class="score-num" style="color:${sc}">${o.score}</span><div class="score-bar"><div class="score-fill" style="width:${o.score}%;background:${sc}"></div></div></div></td>
+      <td><span class="risk-badge ${o.risk}"><span class="rdot"></span>${o.risk.charAt(0).toUpperCase()+o.risk.slice(1)}</span></td>
+      <td><div class="chips">${o.drivers.map(d=>`<span class="chip">${d}</span>`).join('')}</div></td>
+      <td><span class="action-pill ${o.action}">${aL[o.action]}</span></td>
+      <td><button class="why-btn" id="btn-${o.id}" onclick="explainOrder('${o.id}')">Why?</button></td>
+    </tr>`;
+  }).join("");
+}
+
+function filterOrders(f,btn){
+  document.querySelectorAll(".ftab").forEach(t=>t.classList.remove("active"));
+  btn.classList.add("active");
+  renderTable(f);
+  document.getElementById("aiPanel").classList.remove("visible");
+  expanded=null;
+}
+
+async function explainOrder(id){
+  const o=orders.find(x=>x.id===id);
+  const panel=document.getElementById("aiPanel");
+  const txt=document.getElementById("aiPanelText");
+  document.querySelectorAll(".why-btn").forEach(b=>{b.classList.remove("active");b.textContent="Why?"});
+  if(expanded===id){panel.classList.remove("visible");expanded=null;return;}
+  expanded=id;
+  const btn=document.getElementById("btn-"+id);
+  btn.classList.add("active");btn.textContent="Close";
+  panel.classList.add("visible");
+  txt.innerHTML=`<span class="spinner"></span> Generating analysis for ${id}...`;
+  try{
+    const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+      model:"claude-sonnet-4-20250514",max_tokens:300,
+      system:"RTO risk analyst for Shadowfax. 2-3 sentences: why this score, what ops team should do. Specific, actionable. No bullets.",
+      messages:[{role:"user",content:`${o.id}: ${o.merchant}, ₹${o.value}, ${o.cod?"COD":"Prepaid"}, pin ${o.pin} (${o.pinRisk}), ${o.rto} RTOs/${o.succ} ok, score ${o.score}. Drivers: ${o.drivers.join(", ")}.`}]
+    })});
+    const data=await res.json();
+    txt.innerHTML=data.content[0].text;
+  }catch(e){
+    txt.innerHTML=`<strong>${o.merchant} · ${o.id}</strong> — Score ${o.score} driven by: ${o.drivers.join(", ")}. Recommended action: ${aL[o.action]}.`;
+  }
+}
+
+async function runBatchAnalysis(){
+  const btn=document.getElementById("runBtn");
+  btn.innerHTML='<span class="spinner"></span>Running...';
+  btn.disabled=true;
+  try{
+    const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+      model:"claude-sonnet-4-20250514",max_tokens:300,
+      system:"Return ONLY a JSON array of 3-4 bullets: [{\"icon\":\"emoji\",\"text\":\"plain max 12 words\"}]. No markdown.",
+      messages:[{role:"user",content:"12 orders. 4 high-risk, 3 medium, 5 low. Pincode 110053: 3 orders all high-risk. 3 customers have 2+ prior RTOs. COD exposure ₹8,240."}]
+    })});
+    const data=await res.json();
+    const bullets=JSON.parse(data.content[0].text.replace(/```json|```/g,'').trim());
+    renderBullets(bullets);
+  }catch(e){
+    renderBullets([
+      {icon:"📍",text:"Pincode 110053 has 3 of 4 high-risk orders — all COD"},
+      {icon:"⚠️",text:"4 high-risk orders with ₹8,240 total COD exposure"},
+      {icon:"🔁",text:"3 customers have 2+ prior RTOs today"},
+      {icon:"💡",text:"Call to confirm 110053 orders before dispatch"}
+    ]);
+  }
+  btn.textContent="Re-run Analysis";
+  btn.disabled=false;
+}
+
+function renderBullets(bullets){
+  document.getElementById("insightBullets").innerHTML=
+    bullets.map(b=>`<div class="insight-bullet"><span>${b.icon}</span>${b.text}</div>`).join('');
+}
+
+async function loadInsight(){
+  try{
+    const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+      model:"claude-sonnet-4-20250514",max_tokens:200,
+      system:"Return ONLY a JSON array of 3-4 bullets: [{\"icon\":\"emoji\",\"text\":\"plain max 12 words\"}]. No markdown.",
+      messages:[{role:"user",content:"12 orders. 4 high-risk, 3 medium, 5 low. Pincode 110053: 3 orders all high-risk. 3 customers 2+ prior RTOs. COD exposure ₹8,240."}]
+    })});
+    const data=await res.json();
+    const bullets=JSON.parse(data.content[0].text.replace(/```json|```/g,'').trim());
+    renderBullets(bullets);
+  }catch(e){
+    renderBullets([
+      {icon:"📍",text:"Pincode 110053 has 3 of 4 high-risk orders — all COD"},
+      {icon:"⚠️",text:"4 high-risk orders with ₹8,240 total COD exposure"},
+      {icon:"🔁",text:"3 customers have 2+ prior RTOs today"},
+      {icon:"💡",text:"Call to confirm 110053 orders before dispatch"}
+    ]);
+  }
+}
+
+renderTable("all");
+loadInsight();
+</script>
+</body>
+</html>
